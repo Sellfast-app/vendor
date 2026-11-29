@@ -54,6 +54,8 @@ interface StoreMetadata {
   storefront_announcement?: StorefrontAnnouncement;
   storefront_footer_image?: string;
   storefront_about_us?: string;
+  storefront_terms_of_use?: string;
+  storefront_return_policy?: string;
   storefront_carousel_slides?: CarouselSlide[];
 }
 
@@ -795,6 +797,8 @@ function StorefrontComponent() {
           brand_color: storefrontData.metadata?.brand_color || savedBrandColor,
           storefront_announcement: storefrontData.metadata?.storefront_announcement || savedAnnouncement,
           storefront_about_us: storefrontData.metadata?.storefront_about_us || "",
+          storefront_terms_of_use: storefrontData.metadata?.storefront_terms_of_use || "",
+          storefront_return_policy: storefrontData.metadata?.storefront_return_policy || "",
           storefront_carousel_slides: storefrontData.carouselSlides || [],
         },
         // Forward banner style + multi-image list to the backend
@@ -1287,6 +1291,41 @@ function StorefrontComponent() {
                 placeholder={isTicketVendor ? "Tell attendees about the organizer and the events you host." : "Tell customers about your brand, story, and what makes your store special."}
               />
               <p className="text-right text-xs text-muted-foreground">{(storefrontData.metadata?.storefront_about_us || "").length}/3000</p>
+            </div>
+
+            <div className="space-y-5 rounded-2xl border border-[#F1F1F1] p-4 dark:border-[#252525]">
+              <div>
+                <h3 className="text-sm font-medium">Store policies</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  These vendor-provided policies appear on your public storefront. Swiftree customer terms remain separate.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="storeTerms" className="text-xs">Terms and Conditions</Label>
+                <Textarea
+                  id="storeTerms"
+                  value={storefrontData.metadata?.storefront_terms_of_use || ""}
+                  onChange={(event) => handleMetadataChange("storefront_terms_of_use", event.target.value)}
+                  disabled={!isEditingStorefront}
+                  className="min-h-[160px] resize-y dark:bg-background"
+                  maxLength={10000}
+                  placeholder="Add your store-specific terms, such as order changes, cancellations, and product conditions."
+                />
+                <p className="text-right text-xs text-muted-foreground">{(storefrontData.metadata?.storefront_terms_of_use || "").length}/10000</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="storeReturnPolicy" className="text-xs">Returns and Refunds</Label>
+                <Textarea
+                  id="storeReturnPolicy"
+                  value={storefrontData.metadata?.storefront_return_policy || ""}
+                  onChange={(event) => handleMetadataChange("storefront_return_policy", event.target.value)}
+                  disabled={!isEditingStorefront}
+                  className="min-h-[140px] resize-y dark:bg-background"
+                  maxLength={5000}
+                  placeholder="Explain your return window, eligible items, and how customers should contact you."
+                />
+                <p className="text-right text-xs text-muted-foreground">{(storefrontData.metadata?.storefront_return_policy || "").length}/5000</p>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-[#F1F1F1] p-4 dark:border-[#252525]">
