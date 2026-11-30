@@ -54,6 +54,7 @@ interface StoreMetadata {
   storefront_announcement?: StorefrontAnnouncement;
   storefront_footer_image?: string;
   storefront_about_us?: string;
+  storefront_contact_us?: string;
   storefront_terms_of_use?: string;
   storefront_return_policy?: string;
   storefront_carousel_slides?: CarouselSlide[];
@@ -797,6 +798,7 @@ function StorefrontComponent() {
           brand_color: storefrontData.metadata?.brand_color || savedBrandColor,
           storefront_announcement: storefrontData.metadata?.storefront_announcement || savedAnnouncement,
           storefront_about_us: storefrontData.metadata?.storefront_about_us || "",
+          storefront_contact_us: storefrontData.metadata?.storefront_contact_us || "",
           storefront_terms_of_use: storefrontData.metadata?.storefront_terms_of_use || "",
           storefront_return_policy: storefrontData.metadata?.storefront_return_policy || "",
           storefront_carousel_slides: storefrontData.carouselSlides || [],
@@ -1291,6 +1293,20 @@ function StorefrontComponent() {
                 placeholder={isTicketVendor ? "Tell attendees about the organizer and the events you host." : "Tell customers about your brand, story, and what makes your store special."}
               />
               <p className="text-right text-xs text-muted-foreground">{(storefrontData.metadata?.storefront_about_us || "").length}/3000</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="contactPageMessage" className="text-xs">Contact page message</Label>
+              <Textarea
+                id="contactPageMessage"
+                value={storefrontData.metadata?.storefront_contact_us || ""}
+                onChange={(event) => handleMetadataChange("storefront_contact_us", event.target.value)}
+                disabled={!isEditingStorefront}
+                className="min-h-[120px] resize-y dark:bg-background"
+                maxLength={3000}
+                placeholder="Add a message customers should see when they visit your Contact Us page."
+              />
+              <p className="text-right text-xs text-muted-foreground">{(storefrontData.metadata?.storefront_contact_us || "").length}/3000</p>
             </div>
 
             <div className="space-y-5 rounded-2xl border border-[#F1F1F1] p-4 dark:border-[#252525]">
