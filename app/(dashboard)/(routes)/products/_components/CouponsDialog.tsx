@@ -6,12 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Trash2 } from "lucide-react";
+
+type CouponDiscountType = "fixed" | "percentage";
 
 type Coupon = {
   id: string;
   code: string;
   amount: number;
+  discount_type?: CouponDiscountType;
   startDate: string;
   expiryDate: string;
   usageLimit: number;
@@ -22,6 +26,7 @@ export function CouponsDialog({ open, onOpenChange, currency = "NGN" }: { open: 
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [code, setCode] = useState("");
   const [amount, setAmount] = useState("");
+  const [discountType, setDiscountType] = useState<CouponDiscountType>("fixed");
   const [usageLimit, setUsageLimit] = useState("1");
   const [startDate, setStartDate] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
@@ -45,11 +50,11 @@ export function CouponsDialog({ open, onOpenChange, currency = "NGN" }: { open: 
       const response = await fetch("/api/vendor/coupons", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: code.trim().toUpperCase(), amount: Number(amount), usageLimit: Number(usageLimit), startDate: new Date(startDate).toISOString(), expiryDate: new Date(expiryDate).toISOString() }),
+        body: JSON.stringify({ code: code.trim().toUpperCase(), amount: Number(amount), discountType, usageLimit: Number(usageLimit), startDate: new Date(startDate).toISOString(), expiryDate: new Date(expiryDate).toISOString() }),
       });
       const result = await response.json();
       if (!response.ok || result.status !== "success") throw new Error(result.message || "Unable to create coupon");
-      setCode(""); setAmount(""); setUsageLimit("1"); setStartDate(""); setExpiryDate("");
+      setCode(""); setAmount(""); setDiscountType("fixed"); setUsageLimit("1"); setStartDate(""); setExpiryDate("");
       await load();
       toast.success("Coupon created");
     } catch (error) {
@@ -87,16 +92,17 @@ export function CouponsDialog({ open, onOpenChange, currency = "NGN" }: { open: 
       <DialogHeader><DialogTitle>Coupon codes</DialogTitle></DialogHeader>
       <form onSubmit={create} className="grid grid-cols-1 gap-3 border-b pb-5 sm:grid-cols-2">
         <div className="sm:col-span-2"><Label htmlFor="coupon-code">Code (optional)</Label><Input id="coupon-code" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Generate a code automatically" maxLength={40} /></div>
-        <div><Label htmlFor="coupon-amount">Discount amount ({currency})</Label><Input id="coupon-amount" type="number" min="1" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
+        <div className="space-y-1.5"><Label>Discount type</Label><Select value={discountType} onValueChange={(value: CouponDiscountType) => { setDiscountType(value); setAmount(""); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="fixed">Amount off ({currency})</SelectItem><SelectItem value="percentage">Percentage off (%)</SelectItem></SelectContent></Select></div>
+        <div><Label htmlFor="coupon-amount">{discountType === "percentage" ? "Discount percentage" : `Discount amount (${currency})`}</Label><Input id="coupon-amount" type="number" min="0.01" max={discountType === "percentage" ? "100" : undefined} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
         <div><Label htmlFor="coupon-uses">Successful uses</Label><Input id="coupon-uses" type="number" min="1" step="1" required value={usageLimit} onChange={(event) => setUsageLimit(event.target.value)} /></div>
         <div><Label htmlFor="coupon-start">Starts</Label><Input id="coupon-start" type="datetime-local" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /></div>
         <div><Label htmlFor="coupon-expiry">Expires</Label><Input id="coupon-expiry" type="datetime-local" required value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} /></div>
-        <p className="text-xs text-muted-foreground sm:col-span-2">Discount applies to item subtotal only. Delivery and other checkout fees remain unchanged.</p>
+        <p className="text-xs text-muted-foreground sm:col-span-2">Coupons reduce the item subtotal only. Delivery, platform fees, and markup remain unchanged.</p>
         <Button type="submit" disabled={busy || !startDate || !expiryDate} className="sm:col-span-2">{busy ? "Creating..." : "Create coupon"}</Button>
       </form>
       <div className="space-y-2">
         {coupons.length === 0 ? <p className="py-4 text-sm text-muted-foreground">No coupons created for this store.</p> : coupons.map((coupon) => <div key={coupon.id} className="flex items-center justify-between gap-3 border-b py-3 last:border-0">
-          <div className="min-w-0"><p className="truncate text-sm font-semibold">{coupon.code}</p><p className="text-xs text-muted-foreground">{currency} {coupon.amount.toLocaleString()} · {coupon.usageLimit} use(s) · ends {new Date(coupon.expiryDate).toLocaleDateString()}</p></div>
+          <div className="min-w-0"><p className="truncate text-sm font-semibold">{coupon.code}</p><p className="text-xs text-muted-foreground">{coupon.discount_type === "percentage" ? `${coupon.amount}% off` : `${currency} ${coupon.amount.toLocaleString()} off`} · {coupon.usageLimit} use(s) · ends {new Date(coupon.expiryDate).toLocaleDateString()}</p></div>
           <div className="flex shrink-0 items-center gap-2">
             {coupon.active
               ? <Button variant="outline" size="sm" disabled={busy} onClick={() => void deactivate(coupon)}>Deactivate</Button>
