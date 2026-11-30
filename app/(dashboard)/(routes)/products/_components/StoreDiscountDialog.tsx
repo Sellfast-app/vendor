@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-type ProductChoice = { id: string; product_name: string; product_price: number; product_type: string };
+type ProductChoice = { id: string; product_name: string; product_price?: number; product_type: string };
 type Campaign = { discount_type: "fixed" | "percentage"; discount_value: number; applies_to_all: boolean; product_ids: string[] };
 
 export function StoreDiscountDialog({ open, onOpenChange, onSaved, currency = "NGN", catalogType = "retail" }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved?: () => void; currency?: string; catalogType?: "retail" | "food" }) {
@@ -43,7 +43,6 @@ export function StoreDiscountDialog({ open, onOpenChange, onSaved, currency = "N
             const items = Array.isArray(result.data) ? result.data.map((item: { uid: string; name: string; type?: string }) => ({
               id: item.uid,
               product_name: item.name,
-              product_price: 0,
               product_type: item.type || "Food",
             })) : [];
             return { items, totalPages: 1 };
@@ -169,7 +168,7 @@ export function StoreDiscountDialog({ open, onOpenChange, onSaved, currency = "N
               : visibleProducts.length ? visibleProducts.map(product => <label key={product.id} className="flex cursor-pointer items-center gap-3 rounded px-2 py-2 hover:bg-muted">
                 <Checkbox checked={selected.includes(product.id)} onCheckedChange={checked => setSelected(current => checked ? [...new Set([...current, product.id])] : current.filter(id => id !== product.id))} />
                 <span className="min-w-0 flex-1 truncate text-sm">{product.product_name}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{currency} {Number(product.product_price || 0).toLocaleString()}</span>
+                {product.product_price != null && <span className="shrink-0 text-xs text-muted-foreground">{currency} {Number(product.product_price).toLocaleString()}</span>}
               </label>)
               : products.length ? <p className="p-2 text-sm text-muted-foreground">No products match your search.</p>
               : <p className="p-2 text-sm text-muted-foreground">This store has no products yet.</p>}
