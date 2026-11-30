@@ -81,6 +81,43 @@ const statusFromApi: Record<string, string> = {
   "made-to-order": "Made-to-order",
   "out-of-stock": "Out of Stock",
 };
+const wait = (duration: number) => new Promise(resolve => setTimeout(resolve, duration));
+
+async function findRecentlyCreatedProduct({
+  name,
+  type,
+  startedAt,
+  existingIds,
+}: {
+  name: string;
+  type: string;
+  startedAt: number;
+  existingIds: Set<string>;
+}) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    try {
+      const params = new URLSearchParams({ page: "1", pageSize: "100", search: name, _t: String(Date.now()) });
+      const response = await fetch(`/api/products?${params}`, { cache: "no-store" });
+      if (response.ok) {
+        const result = await response.json() as { status?: string; data?: { items?: Record<string, unknown>[] } };
+        const items = result.status === "success" && Array.isArray(result.data?.items) ? result.data.items : [];
+        const product = items.find(item => {
+          const id = String(item.id || "");
+          const createdAt = Date.parse(String(item.created_at || ""));
+          const isRecent = !Number.isFinite(createdAt) || createdAt >= startedAt - 5 * 60 * 1000;
+          return id && !existingIds.has(id) &&
+            String(item.product_name || "").trim().toLowerCase() === name.trim().toLowerCase() &&
+            String(item.product_type || "").toLowerCase() === type && isRecent;
+        });
+        if (product) return product;
+      }
+    } catch {
+      // A transient list failure should not turn an ambiguous create into a duplicate retry.
+    }
+    if (attempt < 11) await wait(2500);
+  }
+  return null;
+}
 
 const newVariant = (): VariantDraft => ({
   id: crypto.randomUUID(), name: "", size: "", color: "", sku: "", price: "", quantity: "", image: null,
@@ -154,6 +191,7 @@ export default function AddProductModal({ isOpen, onClose, onAddProduct, availab
   const [bundleEntries, setBundleEntries] = useState<BundleEntry[]>([]);
   const [images, setImages] = useState<File[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveUnconfirmed, setSaveUnconfirmed] = useState(false);
   const [pendingImagePrep, setPendingImagePrep] = useState(0);
 
   const previews = useMemo(() => images.map(file => URL.createObjectURL(file)), [images]);
@@ -284,6 +322,7 @@ export default function AddProductModal({ isOpen, onClose, onAddProduct, availab
   };
 
   const handleSave = async () => {
+    if (saveUnconfirmed) return toast.warning("Check the product list before trying this upload again.");
     if (pendingImagePrep > 0) return toast.error("Wait for image preparation to finish.");
     if (!name.trim()) return toast.error("Product name is required.");
     if (!price || Number(price) < 0) return toast.error("Enter a valid selling price.");
@@ -343,14 +382,43 @@ export default function AddProductModal({ isOpen, onClose, onAddProduct, availab
       })) : []));
       uploadFiles.forEach(file => formData.append("files", file));
 
-      const response = await fetch("/api/products", { method: "POST", body: formData });
-      const result = await response.json();
-      if (!response.ok || result?.status !== "success" || !result.data) {
+      const startedAt = Date.now();
+      const existingIds = new Set(availableProducts.map(product => String(product.id)));
+      let response: Response | null = null;
+      let result: { status?: string; message?: string; data?: Record<string, unknown> } | null = null;
+      let requestFailed = false;
+      try {
+        response = await fetch("/api/products", { method: "POST", body: formData });
+        result = await response.json().catch(() => null);
+      } catch {
+        requestFailed = true;
+      }
+
+      const needsReconciliation = requestFailed || !response || response.status === 202 || response.status >= 500 ||
+        (response.ok && (!result || result.status !== "success" || !result.data));
+      let product = result?.status === "success" ? result.data : null;
+      if (needsReconciliation) {
+        const checkToast = toast.loading("Upload is taking longer than expected. Checking your product list...");
+        product = await findRecentlyCreatedProduct({
+          name: name.trim(),
+          type: kind === "regular" ? "single" : kind === "variants" ? "variant" : "bundle",
+          startedAt,
+          existingIds,
+        });
+        toast.dismiss(checkToast);
+        if (!product) {
+          setSaveUnconfirmed(true);
+          window.dispatchEvent(new CustomEvent("productAdded"));
+          toast.warning("We couldn't confirm the upload yet. Your product list has been refreshed; check it before retrying.", { duration: 12000 });
+          return;
+        }
+      } else if (!response?.ok || !product) {
         throw new Error(result?.message || "Unable to create product.");
       }
 
-      const product = result.data;
       const returnedVariants = Array.isArray(product.variants) ? product.variants : [];
+      const productImages = Array.isArray(product.product_images) ? product.product_images : [];
+      const productStatus = String(product.product_status || "");
       onAddProduct({
         id: String(product.id),
         sku: String(product.product_sku || ""),
@@ -359,16 +427,16 @@ export default function AddProductModal({ isOpen, onClose, onAddProduct, availab
         stock: Number(product.product_quantity || 0),
         remanent: Number(product.product_quantity || 0),
         sales: Number(product.product_price ?? product.price ?? price),
-        status: statusFromApi[product.product_status] || product.product_status || "Ready Stock",
-        createdAt: product.created_at || new Date().toISOString(),
-        thumbnail: product.product_images?.[0] || "",
+        status: statusFromApi[productStatus] || productStatus || "Ready Stock",
+        createdAt: String(product.created_at || new Date().toISOString()),
+        thumbnail: String(productImages[0] || ""),
         variants: returnedVariants.map((variant: Record<string, unknown>, index: number) => ({
           id: String(variant.id || variant.uid || `${product.id}-variant-${index}`),
           size: String(variant.size || variant.name || ""),
           color: String(variant.color || ""),
           price: Number(variant.price || product.product_price || price),
           quantity: Number(variant.quantity || 0),
-          image: String(variant.image_url || variant.image || product.product_images?.[Number(variant.image_file_index ?? variantPayload[index]?.image_file_index)] || ""),
+          image: String(variant.image_url || variant.image || productImages[Number(variant.image_file_index ?? variantPayload[index]?.image_file_index)] || ""),
         })),
         weight: Number(product.product_weight || weight),
         productType: String(product.product_type || (kind === "bundle" ? "bundle" : kind === "variants" ? "variant" : "single")),
@@ -605,10 +673,14 @@ export default function AddProductModal({ isOpen, onClose, onAddProduct, availab
           {kind === "bundle" ? bundlePicker : variantEditor}
           {pricing}
           {inventory}
+          {saveUnconfirmed && <div role="status" className="m-4 flex flex-col gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-left text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+            <span>Upload status is still unknown. Check the product list before allowing another attempt.</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSaveUnconfirmed(false)}>I checked; allow retry</Button>
+          </div>}
         </main>
         <footer className="flex items-center justify-between gap-3 border-t bg-background px-4 py-3 sm:px-6">
-          <Button type="button" variant="ghost" onClick={reset} disabled={isSaving}>Clear fields</Button>
-          <div className="flex gap-2"><Button type="button" variant="outline" onClick={handleClose} disabled={isSaving || pendingImagePrep > 0}>Cancel</Button><Button type="button" onClick={handleSave} disabled={isSaving || pendingImagePrep > 0}>{isSaving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving</> : pendingImagePrep > 0 ? "Preparing images" : kind === "bundle" ? "Save bundle" : "Add product"}</Button></div>
+          <Button type="button" variant="ghost" onClick={reset} disabled={isSaving || saveUnconfirmed}>Clear fields</Button>
+          <div className="flex gap-2"><Button type="button" variant="outline" onClick={handleClose} disabled={isSaving || pendingImagePrep > 0}>Cancel</Button><Button type="button" onClick={handleSave} disabled={isSaving || pendingImagePrep > 0 || saveUnconfirmed}>{isSaving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving</> : pendingImagePrep > 0 ? "Preparing images" : saveUnconfirmed ? "Check product list" : kind === "bundle" ? "Save bundle" : "Add product"}</Button></div>
         </footer>
       </div>
     </div>

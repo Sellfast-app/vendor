@@ -245,9 +245,10 @@ export async function POST(request: Request) {
       clearTimeout(timeoutId);
       
       if (fetchError.name === "AbortError") {
+        clearStoreCache(storeId);
         return NextResponse.json(
-          { status: "error", message: "Product save is taking longer than expected and may still be processing. Check your product list before trying again." },
-          { status: 504 }
+          { status: "pending", message: "Product upload is still processing." },
+          { status: 202, headers: { "Cache-Control": "no-store", "Retry-After": "2" } }
         );
       }
       
