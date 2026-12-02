@@ -417,38 +417,38 @@ function DashboardPage() {
         </CardContent>
       </Card>
 
-      <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Hello {storeName || "there"}</h1>
+      <div className="mb-5 flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-foreground">Hello {storeName || "there"}</h1>
           <Link href="/analytics" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary">
             View channel performance today
             <ChevronRight className="h-4 w-4" />
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:justify-end lg:min-w-0">
           <Button
             variant="outline"
             onClick={() => setIsPosRequestOpen(true)}
-            className="w-full"
+            className="w-full min-w-0 px-3 sm:w-auto"
           >
             <MonitorSmartphone className="h-4 w-4" />
-            <span className="ml-2">Request POS</span>
+            <span className="ml-2 whitespace-nowrap">Request POS</span>
           </Button>
           <Button
             variant="outline"
             onClick={() => setIsExportModalOpen(true)}
-            className="w-full border-[#E7ECE7] bg-white dark:border-[#1F1F1F] dark:bg-background"
+            className="w-full min-w-0 px-3 border-[#E7ECE7] bg-white dark:border-[#1F1F1F] dark:bg-background sm:w-auto"
           >
             <RiShare2Fill />
-            <span className="ml-2">Export report</span>
+            <span className="ml-2 whitespace-nowrap">Export report</span>
           </Button>
           <Button
             onClick={handleOpenAddModal}
             data-tour="add-product"
-            className="col-span-2 w-full sm:col-span-1"
+            className="col-span-2 w-full min-w-0 px-3 sm:col-span-1 sm:w-auto"
           >
             <PlusIcon className="h-4 w-4" />
-            <span className="ml-2">
+            <span className="ml-2 whitespace-nowrap">
               {isRestaurant ? "Add Food" : "Add Product"}
             </span>
           </Button>
