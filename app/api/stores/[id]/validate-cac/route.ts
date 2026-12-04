@@ -36,19 +36,20 @@ export async function POST(
       );
     }
 
-    const formData = await request.formData();
-    const cacNumber = formData.get("cac");
-    const docType = formData.get("doc_type");
+    const body = await request.json().catch(() => ({}));
+    const cacNumber = body?.cac;
+    const companyType = body?.company_type;
 
     if (
       typeof cacNumber !== "string" ||
       !cacNumber.trim() ||
-      docType !== "cac"
+      typeof companyType !== "string" ||
+      !companyType.trim()
     ) {
       return NextResponse.json(
         {
           status: "error",
-          message: "A CAC registration number and doc_type=cac are required",
+          message: "A CAC registration number and company type are required",
         },
         { status: 400 }
       );
@@ -64,6 +65,7 @@ export async function POST(
         },
         body: JSON.stringify({
           cac: cacNumber.trim(),
+          company_type: companyType.trim(),
         }),
         cache: "no-store",
       }

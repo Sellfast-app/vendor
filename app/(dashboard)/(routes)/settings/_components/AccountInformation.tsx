@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,16 +42,23 @@ function AccountInformation() {
   const [isEditingBusiness, setIsEditingBusiness] = useState(false);
   const [showDeleteSection, setShowDeleteSection] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
-  const [cacFile, setCacFile] = useState<File | null>(null);
-  const [cacFilePreview, setCacFilePreview] = useState<string | null>(null);
-  const [isUploadingCac, setIsUploadingCac] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadTime, setUploadTime] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [isVerifyingNin, setIsVerifyingNin] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
-  const uploadTimer = React.useRef<NodeJS.Timeout | null>(null);
-  const uploadProgressTimer = React.useRef<NodeJS.Timeout | null>(null);
+  const [isStaff, setIsStaff] = useState(false);
+  const [kycCountry, setKycCountry] = useState("");
+  const [cacCompanyType, setCacCompanyType] = useState("");
+  const [ninNumber, setNinNumber] = useState("");
+  const [ninLast4, setNinLast4] = useState("");
+  const [ninVerifiedAt, setNinVerifiedAt] = useState<string | null>(null);
+  const [verifiedCac, setVerifiedCac] = useState("");
+  const [cacRegisteredName, setCacRegisteredName] = useState("");
+  const [cacVerifiedAt, setCacVerifiedAt] = useState<string | null>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    setIsStaff(document.cookie.split("; ").some((cookie) => cookie === "user_role=vendor_staff"));
+  }, []);
 
   // Updated form data structure for API integration
   const [formData, setFormData] = useState({
@@ -72,10 +79,7 @@ function AccountInformation() {
     phone: "",
     country: "NG",
 
-    // Business Info
     cacNumber: "",
-    taxId: "",
-    documentType: "cac", // Default to 'cac' as per API docs
   });
 
   const [stores, setStores] = useState<Store[]>([]);
@@ -85,13 +89,6 @@ function AccountInformation() {
   const [isEditStoreMode, setIsEditStoreMode] = useState(false);
   const [isDeleteStoreModalOpen, setIsDeleteStoreModalOpen] = useState(false);
   const [storeToDelete, setStoreToDelete] = useState<Store | null>(null);
-
-  // Format file size function
-  const formatFileSize = (size: number) => {
-    return size < 1024 * 1024
-      ? `${(size / 1024).toFixed(2)} KB`
-      : `${(size / (1024 * 1024)).toFixed(2)} MB`;
-  };
 
   // Fetch store data from API for profile section
   useEffect(() => {
@@ -116,6 +113,22 @@ function AccountInformation() {
           const storeDetails = result.data.storeDetails;
           const metadata = storeDetails.metadata || {};
           setStoreId(storeDetails.id || "");
+          setKycCountry(String(metadata.v2?.country || "").toUpperCase());
+          if (storeDetails.id) {
+            const kycResponse = await fetch(`/api/stores/${encodeURIComponent(storeDetails.id)}/kyc-status`, { cache: "no-store" });
+            const kycResult = await kycResponse.json();
+            if (kycResponse.ok && kycResult.status === "success") {
+              const kyc = kycResult.data || {};
+              setNinLast4(kyc.nin_last4 || "");
+              setNinVerifiedAt(kyc.nin_verified_at || null);
+              setCacRegisteredName(kyc.cac_registered_name || "");
+              setCacVerifiedAt(kyc.cac_verified_at || null);
+              setVerifiedCac(kyc.cac || "");
+              setFormData((current) => ({ ...current, cacNumber: kyc.cac || "" }));
+              setKycCountry(String(kyc.country || metadata.v2?.country || "").toUpperCase());
+              if (kyc.cac_company_type) setCacCompanyType(kyc.cac_company_type);
+            }
+          }
 
           console.log('🎯 Profile - Extracted store details:', {
             owner_name: metadata.owner_name,
@@ -139,10 +152,6 @@ function AccountInformation() {
             state: metadata.state || "",
             post_code: metadata.post_code || "",
             country: metadata.country || "NG",
-            // You can also populate business info if available
-            cacNumber: storeDetails.cac || "",
-            taxId: storeDetails.tin || "",
-            documentType: storeDetails.doctype || "cac" // Default to 'cac'
           }));
 
           console.log('✅ Profile data loaded successfully');
@@ -158,18 +167,6 @@ function AccountInformation() {
     };
 
     fetchStoreData();
-  }, []);
-
-  // Cleanup timers on unmount
-  useEffect(() => {
-    return () => {
-      if (uploadTimer.current) {
-        clearInterval(uploadTimer.current);
-      }
-      if (uploadProgressTimer.current) {
-        clearInterval(uploadProgressTimer.current);
-      }
-    };
   }, []);
 
   // Geocoding function - EXACTLY as provided by backend dev
@@ -273,18 +270,16 @@ function AccountInformation() {
 
   const handleCancelBusiness = () => {
     setIsEditingBusiness(false);
-    // Reset file state when canceling
-    setCacFile(null);
-    setCacFilePreview(null);
-    setUploadProgress(0);
-    setUploadTime(0);
-    if (uploadTimer.current) clearInterval(uploadTimer.current);
-    if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
+    setFormData((current) => ({ ...current, cacNumber: verifiedCac }));
   };
 
   const handleSaveBusiness = async () => {
     if (!formData.cacNumber.trim()) {
       toast.error('Please enter a CAC registration number');
+      return;
+    }
+    if (!cacCompanyType) {
+      toast.error('Select the CAC registration type');
       return;
     }
 
@@ -294,16 +289,13 @@ function AccountInformation() {
     }
   
     setIsLoading(true);
-    const saveToast = toast.loading('Updating business information...');
+    const saveToast = toast.loading('Verifying CAC registration...');
   
     try {
-      const businessFormData = new FormData();
-      businessFormData.append('cac', formData.cacNumber.trim());
-      businessFormData.append('doc_type', 'cac');
-  
       const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}/validate-cac`, {
         method: 'POST',
-        body: businessFormData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cac: formData.cacNumber.trim(), company_type: cacCompanyType }),
       });
   
       const result = await response.json();
@@ -315,16 +307,12 @@ function AccountInformation() {
       }
   
       toast.dismiss(saveToast);
-      toast.success(result.message || 'CAC registration number updated successfully!');
+      toast.success(result.message || 'CAC registration verified successfully');
+      setVerifiedCac(result.data?.cac || formData.cacNumber.trim());
+      setFormData((current) => ({ ...current, cacNumber: result.data?.cac || current.cacNumber }));
+      setCacRegisteredName(result.data?.registered_name || '');
+      setCacVerifiedAt(result.data?.verified_at || new Date().toISOString());
       setIsEditingBusiness(false);
-  
-      // Clear file state when successfully saved
-      setCacFile(null);
-      setCacFilePreview(null);
-      setUploadProgress(0);
-      setUploadTime(0);
-      if (uploadTimer.current) clearInterval(uploadTimer.current);
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
   
     } catch (error) {
       console.error('❌ Error updating business info:', error);
@@ -332,6 +320,33 @@ function AccountInformation() {
       toast.error(error instanceof Error ? error.message : 'Failed to update business information');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleVerifyNin = async () => {
+    const nin = ninNumber.replace(/\D/g, '');
+    if (!/^\d{11}$/.test(nin)) return toast.error('Enter an 11-digit NIN');
+    if (!storeId) return toast.error('Store ID not found. Please refresh and try again');
+    setIsVerifyingNin(true);
+    const verifyToast = toast.loading('Verifying NIN...');
+    try {
+      const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}/verify-nin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nin }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.status !== 'success') throw new Error(result.message || 'NIN verification failed');
+      setNinLast4(result.data?.nin_last4 || nin.slice(-4));
+      setNinVerifiedAt(result.data?.verified_at || new Date().toISOString());
+      setNinNumber('');
+      toast.dismiss(verifyToast);
+      toast.success('NIN verified successfully');
+    } catch (error) {
+      toast.dismiss(verifyToast);
+      toast.error(error instanceof Error ? error.message : 'NIN verification failed');
+    } finally {
+      setIsVerifyingNin(false);
     }
   };
 
@@ -370,153 +385,6 @@ function AccountInformation() {
     }
   };
 
-
-  const handleCacFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-
-    if (!file) return;
-
-    // Validate file type
-    const validTypes = ['image/jpeg', 'image/png', 'application/pdf'];
-    if (!validTypes.includes(file.type)) {
-      toast.error('Invalid file type. Please upload JPEG, PNG, or PDF');
-      return;
-    }
-
-    // Validate file size (10MB max)
-    const maxSize = 10 * 1024 * 1024; // 10MB in bytes
-    if (file.size > maxSize) {
-      toast.error('File size exceeds 10MB limit');
-      return;
-    }
-
-    setCacFile(file);
-
-    // Create preview for images
-    if (file.type.startsWith('image/')) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setCacFilePreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setCacFilePreview(null); // PDF files won't have preview
-    }
-
-    // Reset upload progress and start timer
-    setUploadProgress(0);
-    setUploadTime(0);
-
-    toast.success('File selected successfully. Click "Upload" to upload the document.');
-  };
-
-  const handleUploadCac = async () => {
-    if (!cacFile) {
-      toast.error('Please select a file to upload');
-      return;
-    }
-
-    if (!storeId) {
-      toast.error('Store ID not found. Please refresh and try again');
-      return;
-    }
-  
-    if (!formData.cacNumber || !formData.documentType) {
-      toast.error('Please fill in CAC Number and Document Type before uploading');
-      return;
-    }
-  
-    setIsUploadingCac(true);
-    setUploadProgress(0);
-    setUploadTime(0);
-    const uploadToast = toast.loading('Uploading CAC document...');
-  
-    // Start upload time timer
-    if (uploadTimer.current) clearInterval(uploadTimer.current);
-    uploadTimer.current = setInterval(() => {
-      setUploadTime((prev) => prev + 1);
-    }, 1000);
-  
-    try {
-      const uploadFormData = new FormData();
-      
-      uploadFormData.append('cert_media', cacFile);
-      uploadFormData.append('cac', formData.cacNumber.trim());
-      uploadFormData.append('doc_type', formData.documentType.trim());
-  
-      console.log('📤 Sending to Next.js API:');
-      console.log('- Field "cert_media":', cacFile.name);
-      console.log('- Field "cac":', formData.cacNumber);
-      console.log('- Field "doc_type":', formData.documentType);
-  
-      // Start progress simulation
-      let progress = 0;
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-      uploadProgressTimer.current = setInterval(() => {
-        progress += 10;
-        setUploadProgress(progress);
-        if (progress >= 90) {
-          clearInterval(uploadProgressTimer.current!);
-        }
-      }, 200);
-  
-      const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}/validate-cac`, {
-        method: 'POST',
-        body: uploadFormData,
-      });
-  
-      // Clear progress timer and set to 100%
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-      setUploadProgress(100);
-  
-      const result = await response.json();
-  
-      if (!response.ok) {
-        throw new Error(result.message || 'Failed to upload CAC document');
-      }
-  
-      console.log('✅ CAC upload successful:', result);
-  
-      if (uploadTimer.current) clearInterval(uploadTimer.current);
-      toast.dismiss(uploadToast);
-      toast.success('CAC document uploaded successfully!');
-  
-      // Clear file state after successful upload
-      setCacFile(null);
-      setCacFilePreview(null);
-      setUploadProgress(0);
-      setUploadTime(0);
-      
-      // Reset the file input
-      const fileInput = document.getElementById('cac-upload') as HTMLInputElement;
-      if (fileInput) fileInput.value = '';
-  
-    } catch (error) {
-      console.error('❌ Error uploading CAC:', error);
-      if (uploadTimer.current) clearInterval(uploadTimer.current);
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-      toast.dismiss(uploadToast);
-      toast.error(error instanceof Error ? error.message : 'Failed to upload CAC document');
-    } finally {
-      setIsUploadingCac(false);
-    }
-  };
-
-  const handleRemoveLogo = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setCacFile(null);
-    setCacFilePreview(null);
-    setUploadProgress(0);
-    setUploadTime(0);
-    setIsUploadingCac(false);
-
-    if (uploadTimer.current) clearInterval(uploadTimer.current);
-    if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-
-    // Reset the file input
-    const fileInput = document.getElementById('cac-upload') as HTMLInputElement;
-    if (fileInput) fileInput.value = '';
-  };
 
   // Skeleton Loading State for Profile Section
   if (isFetching) {
@@ -779,68 +647,42 @@ function AccountInformation() {
                   <EditIcon />
                 </Button>
               ) : (
-                <div className="flex gap-2">
-                  <Button onClick={handleCancelBusiness} variant="outline" size="sm">
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={handleSaveBusiness}
-                    variant="default"
-                    size="sm"
-                    disabled={isLoading || isUploadingCac}
-                  >
-                    <SaveIcon />
-                    <span className="hidden sm:inline ml-2">
-                      {isLoading ? "Saving..." : "Save Changes"}
-                    </span>
-                  </Button>
-                </div>
+                <Button onClick={handleCancelBusiness} variant="outline" size="sm">Cancel</Button>
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {isStaff ? <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">Only the vendor account owner can manage identity verification.</p> : kycCountry === "NG" ? <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {/* CAC Number */}
-              <div className="space-y-2">
-                <Label htmlFor="cacNumber" className="text-xs">
-                  CAC Number *
-                </Label>
-                <Input
-                  id="cacNumber"
-                  value={formData.cacNumber}
-                  onChange={(e) => handleInputChange("cacNumber", e.target.value)}
-                  disabled={!isEditingBusiness}
-                  className="dark:bg-background"
-                  placeholder="Enter CAC number"
-                />
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="cacNumber" className="text-xs">CAC / RC number</Label>
+                  <Input id="cacNumber" value={formData.cacNumber} onChange={(e) => handleInputChange("cacNumber", e.target.value)} disabled={!isEditingBusiness || isLoading} className="dark:bg-background" placeholder="Enter registration number" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cacCompanyType" className="text-xs">Registration type</Label>
+                  <select id="cacCompanyType" value={cacCompanyType} disabled={!isEditingBusiness || isLoading} onChange={(event) => setCacCompanyType(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
+                    <option value="" disabled>Select registration type</option>
+                    <option value="BUSINESS_NAME">Business name</option>
+                    <option value="COMPANY">Company</option>
+                    <option value="INCORPORATED_TRUSTEES">Incorporated trustees</option>
+                    <option value="LIMITED_PARTNERSHIP">Limited partnership</option>
+                    <option value="LIMITED_LIABILITY_PARTNERSHIP">Limited liability partnership</option>
+                  </select>
+                </div>
+                {cacRegisteredName && <p className="text-xs text-muted-foreground">Registered name: <span className="font-medium text-foreground">{cacRegisteredName}</span></p>}
+                {cacVerifiedAt ? <p className="text-xs text-emerald-700">CAC verified</p> : <p className="text-xs text-muted-foreground">Not verified</p>}
+                {isEditingBusiness && <Button onClick={handleSaveBusiness} size="sm" disabled={isLoading}>{isLoading ? "Verifying..." : "Verify CAC"}</Button>}
               </div>
 
-              {/* Tax ID */}
-              <div className="space-y-2">
-                <Label htmlFor="taxId" className="text-xs">
-                  National Identification Number (NIN)
-                </Label>
-                <Input
-                  id="taxId"
-                  value={formData.taxId}
-                  onChange={(e) => handleInputChange("taxId", e.target.value)}
-                  disabled={true} 
-                  className="dark:bg-background opacity-50 cursor-not-allowed"
-                  placeholder="Coming soon"
-                />
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="nin" className="text-xs">National Identification Number (NIN)</Label>
+                  <Input id="nin" inputMode="numeric" autoComplete="off" maxLength={11} value={ninNumber} onChange={(event) => setNinNumber(event.target.value.replace(/\D/g, "").slice(0, 11))} disabled={isVerifyingNin} placeholder={ninLast4 ? `Verified NIN ending ${ninLast4}` : "Enter 11-digit NIN"} />
+                </div>
+                {ninVerifiedAt ? <p className="text-xs text-emerald-700">NIN verified · ending {ninLast4}</p> : <p className="text-xs text-muted-foreground">Not verified</p>}
+                <Button onClick={handleVerifyNin} size="sm" variant="outline" disabled={isVerifyingNin || ninNumber.length !== 11}>{isVerifyingNin ? "Verifying..." : ninVerifiedAt ? "Verify replacement NIN" : "Verify NIN"}</Button>
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="documentType" className="text-xs">
-                  Document Type *
-                </Label>
-                <Input
-                  id="documentType"
-                  value="cac"
-                  disabled
-                  className="w-full cursor-not-allowed bg-muted/40 dark:bg-background"
-                />
-              </div>
-            </div>
+            </div> : <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">NIN and CAC verification is currently available for Nigerian vendor accounts only.</p>}
           </div>
         </CardContent>
       </Card>
