@@ -644,7 +644,7 @@ function AccountInformation() {
         </CardContent>
       </Card>
 
-      <Card className="shadow-none border-[#F5F5F5] dark:border-[#1F1F1F]">
+      <Card id="business-kyc" className="shadow-none border-[#F5F5F5] dark:border-[#1F1F1F]">
         <CardContent>
           {/* Business Information */}
           <div className="space-y-4 pt-6">

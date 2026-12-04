@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,44 @@ const newBranch = (): BranchRequest => ({ quantity: "1", branch: "", address: ""
 export default function RequestPosModal({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [branches, setBranches] = useState<BranchRequest[]>([newBranch()]);
   const [submitting, setSubmitting] = useState(false);
+  const [checkingKyc, setCheckingKyc] = useState(false);
+  const [kycChecked, setKycChecked] = useState(false);
+  const router = useRouter();
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+
+  useEffect(() => {
+    if (!open) {
+      setKycChecked(false);
+      return;
+    }
+
+    let active = true;
+    setCheckingKyc(true);
+    fetch("/api/vendor/pos-requests/eligibility", { cache: "no-store" })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok || result.status !== "success") throw new Error(result.message || "Could not check KYC status");
+        if (!active) return;
+        if (!result.data?.eligible) {
+          onOpenChangeRef.current(false);
+          toast.error("Complete your NIN and CAC verification before requesting a POS terminal.");
+          router.push(result.data?.next_step || "/settings?tab=account#business-kyc");
+          return;
+        }
+        setKycChecked(true);
+      })
+      .catch(error => {
+        if (!active) return;
+        onOpenChangeRef.current(false);
+        toast.error(error instanceof Error ? error.message : "Could not check KYC status");
+      })
+      .finally(() => {
+        if (active) setCheckingKyc(false);
+      });
+
+    return () => { active = false; };
+  }, [open, router]);
 
   function updateBranch(index: number, key: keyof BranchRequest, value: string) {
     setBranches(current => current.map((branch, item) => item === index ? { ...branch, [key]: value } : branch));
@@ -33,6 +72,12 @@ export default function RequestPosModal({ open, onOpenChange }: { open: boolean;
         body: JSON.stringify({ branches: branches.map(branch => ({ ...branch, quantity: Number(branch.quantity) })) }),
       });
       const result = await response.json();
+      if (response.status === 409 && result.data?.code === "KYC_REQUIRED") {
+        onOpenChange(false);
+        toast.error("Complete your NIN and CAC verification before requesting a POS terminal.");
+        router.push(result.data.next_step || "/settings?tab=account#business-kyc");
+        return;
+      }
       if (!response.ok || result.status !== "success") throw new Error(result.message || "Could not submit POS request");
       toast.success("POS terminal request submitted.");
       setBranches([newBranch()]);
@@ -46,6 +91,7 @@ export default function RequestPosModal({ open, onOpenChange }: { open: boolean;
 
   return <Dialog open={open} onOpenChange={value => !submitting && onOpenChange(value)}>
     <DialogContent className="max-h-[90vh] max-w-2xl gap-0 overflow-hidden p-0" showCloseButton={false}>
+      {checkingKyc || !kycChecked ? <div className="p-8 text-center text-sm text-muted-foreground">Checking KYC eligibility...</div> : <>
       <div className="flex items-start justify-between border-b px-6 py-5 sm:px-8">
         <DialogHeader className="gap-2 text-left">
           <DialogTitle className="text-xl font-semibold">Request New POS Terminal</DialogTitle>
@@ -71,6 +117,7 @@ export default function RequestPosModal({ open, onOpenChange }: { open: boolean;
         <Button type="button" variant="outline" disabled={submitting} onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button type="button" disabled={submitting} onClick={submit}>{submitting ? "Submitting..." : "Submit Request"}</Button>
       </DialogFooter>
+      </>}
     </DialogContent>
   </Dialog>;
 }

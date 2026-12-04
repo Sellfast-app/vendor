@@ -22,6 +22,13 @@ function SettingsTabs() {
     useEffect(() => {
         const params = new URLSearchParams(window.location.search)
         if (params.has('subscription_payment')) setTab('finance')
+        const requestedTab = params.get('tab')
+        if (requestedTab === 'account' || requestedTab === 'store' || requestedTab === 'finance' || requestedTab === 'notification' || requestedTab === 'support') {
+            setTab(requestedTab)
+        }
+        if (window.location.hash === '#business-kyc') {
+            window.setTimeout(() => document.getElementById('business-kyc')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250)
+        }
     }, [])
     if (isStaff === null) return <div className="h-32 animate-pulse rounded-md bg-muted/50" aria-label="Loading settings access" />
     if (isStaff) return <StaffStoreSettings />
