@@ -430,6 +430,9 @@ function StorefrontComponent() {
             document.cookie = `store_url=${encodeURIComponent(storeDetails.store_url)}; path=/; max-age=2592000; SameSite=Lax`;
           }
           const metadata = storeDetails.metadata || {};
+          const linkInBioHandle = String(storeDetails.store_slug || "").trim();
+          const linkInBioBase = process.env.NEXT_PUBLIC_LINKINBIO_BASE_URL?.trim().replace(/\/+$/, "");
+          setLinkinbioUrl(linkInBioBase && linkInBioHandle ? `${linkInBioBase}/${encodeURIComponent(linkInBioHandle)}` : "");
           const brandColor = metadata.brand_color || {};
           const resolvedBrandColor: BrandColor = {
             primary: brandColor.primary || "#005B14",
@@ -616,10 +619,7 @@ function StorefrontComponent() {
       const decodedStoreId = decodeURIComponent(storeId);
       const webchatBase =
         process.env.NEXT_PUBLIC_WEBCHAT_BASE_URL || "https://webchat.swiftree.app";
-      const linkinbioBase =
-        process.env.NEXT_PUBLIC_LINKINBIO_BASE_URL || "https://linkinbio.swiftree.app";
       setWebchatUrl(`${webchatBase}/?vendor=${decodedStoreId}`);
-      setLinkinbioUrl(`${linkinbioBase}/${decodedStoreId}`);
     }
   }, []);
 
