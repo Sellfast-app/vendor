@@ -48,6 +48,7 @@ function AccountInformation() {
   const [isStaff, setIsStaff] = useState(false);
   const [kycCountry, setKycCountry] = useState("");
   const [cacCompanyType, setCacCompanyType] = useState("");
+  const [verifiedCacCompanyType, setVerifiedCacCompanyType] = useState("");
   const [ninNumber, setNinNumber] = useState("");
   const [ninLast4, setNinLast4] = useState("");
   const [ninVerifiedAt, setNinVerifiedAt] = useState<string | null>(null);
@@ -126,7 +127,10 @@ function AccountInformation() {
               setVerifiedCac(kyc.cac || "");
               setFormData((current) => ({ ...current, cacNumber: kyc.cac || "" }));
               setKycCountry(String(kyc.country || metadata.v2?.country || "").toUpperCase());
-              if (kyc.cac_company_type) setCacCompanyType(kyc.cac_company_type);
+              if (kyc.cac_company_type) {
+                setCacCompanyType(kyc.cac_company_type);
+                setVerifiedCacCompanyType(kyc.cac_company_type);
+              }
             }
           }
 
@@ -271,7 +275,14 @@ function AccountInformation() {
   const handleCancelBusiness = () => {
     setIsEditingBusiness(false);
     setFormData((current) => ({ ...current, cacNumber: verifiedCac }));
+    setCacCompanyType(verifiedCacCompanyType);
   };
+
+  const isCurrentCacVerified = Boolean(
+    cacVerifiedAt &&
+    formData.cacNumber.trim().toUpperCase() === verifiedCac &&
+    cacCompanyType === verifiedCacCompanyType
+  );
 
   const handleSaveBusiness = async () => {
     if (!formData.cacNumber.trim()) {
@@ -310,6 +321,8 @@ function AccountInformation() {
       toast.success(result.message || 'CAC registration verified successfully');
       setVerifiedCac(result.data?.cac || formData.cacNumber.trim());
       setFormData((current) => ({ ...current, cacNumber: result.data?.cac || current.cacNumber }));
+      setVerifiedCacCompanyType(result.data?.company_type || cacCompanyType);
+      setCacCompanyType(result.data?.company_type || cacCompanyType);
       setCacRegisteredName(result.data?.registered_name || '');
       setCacVerifiedAt(result.data?.verified_at || new Date().toISOString());
       setIsEditingBusiness(false);
@@ -669,8 +682,8 @@ function AccountInformation() {
                     <option value="LIMITED_LIABILITY_PARTNERSHIP">Limited liability partnership</option>
                   </select>
                 </div>
-                {cacRegisteredName && <p className="text-xs text-muted-foreground">Registered name: <span className="font-medium text-foreground">{cacRegisteredName}</span></p>}
-                {cacVerifiedAt ? <p className="text-xs text-emerald-700">CAC verified</p> : <p className="text-xs text-muted-foreground">Not verified</p>}
+                {isCurrentCacVerified && cacRegisteredName && <p className="text-xs text-muted-foreground">Registered name: <span className="font-medium text-foreground">{cacRegisteredName}</span></p>}
+                {isCurrentCacVerified ? <p className="text-xs text-emerald-700">CAC verified</p> : cacVerifiedAt ? <p className="text-xs text-amber-700">Edited CAC details are not verified. The previously verified record remains saved until verification succeeds.</p> : <p className="text-xs text-muted-foreground">Not verified</p>}
                 {isEditingBusiness && <Button onClick={handleSaveBusiness} size="sm" disabled={isLoading}>{isLoading ? "Verifying..." : "Verify CAC"}</Button>}
               </div>
 
