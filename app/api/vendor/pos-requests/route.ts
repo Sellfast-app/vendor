@@ -21,7 +21,19 @@ async function proxy(request: NextRequest) {
     });
     const text = await response.text();
     let data: unknown;
-    try { data = JSON.parse(text); } catch { data = { status: "failed", message: text || "Unexpected API response" }; }
+    try {
+      data = JSON.parse(text);
+    } catch {
+      console.error("POS requests API returned a non-JSON response", {
+        method: request.method,
+        status: response.status,
+        contentType: response.headers.get("content-type"),
+      });
+      return NextResponse.json({
+        status: "failed",
+        message: `POS request service returned an unexpected response (HTTP ${response.status}). Confirm NEXT_PUBLIC_API_BASE_URL points to the API deployment with POS request support.`,
+      }, { status: 502 });
+    }
     return NextResponse.json(data, { status: response.status });
   } catch {
     return NextResponse.json({ status: "failed", message: "Unable to reach the API" }, { status: 502 });
