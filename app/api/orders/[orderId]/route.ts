@@ -1,7 +1,7 @@
 // app/api/orders/[orderId]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
 
 // Helper function to get all products with pagination
 async function getAllProducts(token: string, storeId: string) {
