@@ -13,7 +13,7 @@ import StoreIcon from "@/components/svgIcons/StoreIcon";
 import Imag from "@/components/svgIcons/Image2";
 import AddStoreModal from "./AddStoreModal";
 import DeleteStoreModal from "./DeleteStoreModal";
-import { useRouter } from "next/navigation";
+import BusinessInformation from "./BusinessInformation";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -39,27 +39,10 @@ interface GeocodeResult {
 function AccountInformation() {
   const [storeId, setStoreId] = useState("");
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [isEditingBusiness, setIsEditingBusiness] = useState(false);
   const [showDeleteSection, setShowDeleteSection] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [isVerifyingNin, setIsVerifyingNin] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
-  const [isStaff, setIsStaff] = useState(false);
-  const [kycCountry, setKycCountry] = useState("");
-  const [cacCompanyType, setCacCompanyType] = useState("");
-  const [verifiedCacCompanyType, setVerifiedCacCompanyType] = useState("");
-  const [ninNumber, setNinNumber] = useState("");
-  const [ninLast4, setNinLast4] = useState("");
-  const [ninVerifiedAt, setNinVerifiedAt] = useState<string | null>(null);
-  const [verifiedCac, setVerifiedCac] = useState("");
-  const [cacRegisteredName, setCacRegisteredName] = useState("");
-  const [cacVerifiedAt, setCacVerifiedAt] = useState<string | null>(null);
-  const router = useRouter();
-
-  useEffect(() => {
-    setIsStaff(document.cookie.split("; ").some((cookie) => cookie === "user_role=vendor_staff"));
-  }, []);
 
   // Updated form data structure for API integration
   const [formData, setFormData] = useState({
@@ -80,7 +63,6 @@ function AccountInformation() {
     phone: "",
     country: "NG",
 
-    cacNumber: "",
   });
 
   const [stores, setStores] = useState<Store[]>([]);
@@ -114,26 +96,6 @@ function AccountInformation() {
           const storeDetails = result.data.storeDetails;
           const metadata = storeDetails.metadata || {};
           setStoreId(storeDetails.id || "");
-          setKycCountry(String(metadata.v2?.country || "").toUpperCase());
-          if (storeDetails.id) {
-            const kycResponse = await fetch(`/api/stores/${encodeURIComponent(storeDetails.id)}/kyc-status`, { cache: "no-store" });
-            const kycResult = await kycResponse.json();
-            if (kycResponse.ok && kycResult.status === "success") {
-              const kyc = kycResult.data || {};
-              setNinLast4(kyc.nin_last4 || "");
-              setNinVerifiedAt(kyc.nin_verified_at || null);
-              setCacRegisteredName(kyc.cac_registered_name || "");
-              setCacVerifiedAt(kyc.cac_verified_at || null);
-              setVerifiedCac(kyc.cac || "");
-              setFormData((current) => ({ ...current, cacNumber: kyc.cac || "" }));
-              setKycCountry(String(kyc.country || metadata.v2?.country || "").toUpperCase());
-              if (kyc.cac_company_type) {
-                setCacCompanyType(kyc.cac_company_type);
-                setVerifiedCacCompanyType(kyc.cac_company_type);
-              }
-            }
-          }
-
           console.log('🎯 Profile - Extracted store details:', {
             owner_name: metadata.owner_name,
             phone: metadata.phone,
@@ -265,101 +227,6 @@ function AccountInformation() {
       toast.error(error instanceof Error ? error.message : 'Failed to update profile');
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const handleEditBusiness = () => {
-    setIsEditingBusiness(true);
-  };
-
-  const handleCancelBusiness = () => {
-    setIsEditingBusiness(false);
-    setFormData((current) => ({ ...current, cacNumber: verifiedCac }));
-    setCacCompanyType(verifiedCacCompanyType);
-  };
-
-  const isCurrentCacVerified = Boolean(
-    cacVerifiedAt &&
-    formData.cacNumber.trim().toUpperCase() === verifiedCac &&
-    cacCompanyType === verifiedCacCompanyType
-  );
-
-  const handleSaveBusiness = async () => {
-    if (!formData.cacNumber.trim()) {
-      toast.error('Please enter a CAC registration number');
-      return;
-    }
-    if (!cacCompanyType) {
-      toast.error('Select the CAC registration type');
-      return;
-    }
-
-    if (!storeId) {
-      toast.error('Store ID not found. Please refresh and try again');
-      return;
-    }
-  
-    setIsLoading(true);
-    const saveToast = toast.loading('Verifying CAC registration...');
-  
-    try {
-      const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}/validate-cac`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cac: formData.cacNumber.trim(), company_type: cacCompanyType }),
-      });
-  
-      const result = await response.json();
-  
-      if (!response.ok) {
-        throw new Error(
-          result.message || result.error || 'Failed to update business information'
-        );
-      }
-  
-      toast.dismiss(saveToast);
-      toast.success(result.message || 'CAC registration verified successfully');
-      setVerifiedCac(result.data?.cac || formData.cacNumber.trim());
-      setFormData((current) => ({ ...current, cacNumber: result.data?.cac || current.cacNumber }));
-      setVerifiedCacCompanyType(result.data?.company_type || cacCompanyType);
-      setCacCompanyType(result.data?.company_type || cacCompanyType);
-      setCacRegisteredName(result.data?.registered_name || '');
-      setCacVerifiedAt(result.data?.verified_at || new Date().toISOString());
-      setIsEditingBusiness(false);
-  
-    } catch (error) {
-      console.error('❌ Error updating business info:', error);
-      toast.dismiss(saveToast);
-      toast.error(error instanceof Error ? error.message : 'Failed to update business information');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleVerifyNin = async () => {
-    const nin = ninNumber.replace(/\D/g, '');
-    if (!/^\d{11}$/.test(nin)) return toast.error('Enter an 11-digit NIN');
-    if (!storeId) return toast.error('Store ID not found. Please refresh and try again');
-    setIsVerifyingNin(true);
-    const verifyToast = toast.loading('Verifying NIN...');
-    try {
-      const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}/verify-nin`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nin }),
-      });
-      const result = await response.json();
-      if (!response.ok || result.status !== 'success') throw new Error(result.message || 'NIN verification failed');
-      setNinLast4(result.data?.nin_last4 || nin.slice(-4));
-      setNinVerifiedAt(result.data?.verified_at || new Date().toISOString());
-      setNinNumber('');
-      toast.dismiss(verifyToast);
-      toast.success('NIN verified successfully');
-    } catch (error) {
-      toast.dismiss(verifyToast);
-      toast.error(error instanceof Error ? error.message : 'NIN verification failed');
-    } finally {
-      setIsVerifyingNin(false);
     }
   };
 
@@ -644,61 +511,7 @@ function AccountInformation() {
         </CardContent>
       </Card>
 
-      <Card id="business-kyc" className="shadow-none border-[#F5F5F5] dark:border-[#1F1F1F]">
-        <CardContent>
-          {/* Business Information */}
-          <div className="space-y-4 pt-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">Business Information</h3>
-              {!isEditingBusiness ? (
-                <Button
-                  onClick={handleEditBusiness}
-                  variant="outline"
-                  size="sm"
-                >
-                  <span className="hidden sm:inline mr-2">Edit</span>
-                  <EditIcon />
-                </Button>
-              ) : (
-                <Button onClick={handleCancelBusiness} variant="outline" size="sm">Cancel</Button>
-              )}
-            </div>
-
-            {isStaff ? <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">Only the vendor account owner can manage identity verification.</p> : kycCountry === "NG" ? <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {/* CAC Number */}
-              <div className="space-y-3">
-                <div className="space-y-2">
-                  <Label htmlFor="cacNumber" className="text-xs">CAC / RC number</Label>
-                  <Input id="cacNumber" value={formData.cacNumber} onChange={(e) => handleInputChange("cacNumber", e.target.value)} disabled={!isEditingBusiness || isLoading} className="dark:bg-background" placeholder="Enter registration number" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="cacCompanyType" className="text-xs">Registration type</Label>
-                  <select id="cacCompanyType" value={cacCompanyType} disabled={!isEditingBusiness || isLoading} onChange={(event) => setCacCompanyType(event.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60">
-                    <option value="" disabled>Select registration type</option>
-                    <option value="BUSINESS_NAME">Business name</option>
-                    <option value="COMPANY">Company</option>
-                    <option value="INCORPORATED_TRUSTEES">Incorporated trustees</option>
-                    <option value="LIMITED_PARTNERSHIP">Limited partnership</option>
-                    <option value="LIMITED_LIABILITY_PARTNERSHIP">Limited liability partnership</option>
-                  </select>
-                </div>
-                {isCurrentCacVerified && cacRegisteredName && <p className="text-xs text-muted-foreground">Registered name: <span className="font-medium text-foreground">{cacRegisteredName}</span></p>}
-                {isCurrentCacVerified ? <p className="text-xs text-emerald-700">CAC verified</p> : cacVerifiedAt ? <p className="text-xs text-amber-700">Edited CAC details are not verified. The previously verified record remains saved until verification succeeds.</p> : <p className="text-xs text-muted-foreground">Not verified</p>}
-                {isEditingBusiness && <Button onClick={handleSaveBusiness} size="sm" disabled={isLoading}>{isLoading ? "Verifying..." : "Verify CAC"}</Button>}
-              </div>
-
-              <div className="space-y-3">
-                <div className="space-y-2">
-                  <Label htmlFor="nin" className="text-xs">National Identification Number (NIN)</Label>
-                  <Input id="nin" inputMode="numeric" autoComplete="off" maxLength={11} value={ninNumber} onChange={(event) => setNinNumber(event.target.value.replace(/\D/g, "").slice(0, 11))} disabled={isVerifyingNin} placeholder={ninLast4 ? `Verified NIN ending ${ninLast4}` : "Enter 11-digit NIN"} />
-                </div>
-                {ninVerifiedAt ? <p className="text-xs text-emerald-700">NIN verified · ending {ninLast4}</p> : <p className="text-xs text-muted-foreground">Not verified</p>}
-                <Button onClick={handleVerifyNin} size="sm" variant="outline" disabled={isVerifyingNin || ninNumber.length !== 11}>{isVerifyingNin ? "Verifying..." : ninVerifiedAt ? "Verify replacement NIN" : "Verify NIN"}</Button>
-              </div>
-            </div> : <p className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground">NIN and CAC verification is currently available for Nigerian vendor accounts only.</p>}
-          </div>
-        </CardContent>
-      </Card>
+      <BusinessInformation />
 
       {/* Modals */}
       <AddStoreModal

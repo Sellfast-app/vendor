@@ -26,10 +26,21 @@ function SettingsTabs() {
         if (requestedTab === 'account' || requestedTab === 'store' || requestedTab === 'finance' || requestedTab === 'notification' || requestedTab === 'support') {
             setTab(requestedTab)
         }
-        if (window.location.hash === '#business-kyc') {
-            window.setTimeout(() => document.getElementById('business-kyc')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250)
-        }
     }, [])
+    useEffect(() => {
+        if (tab !== 'account' || window.location.hash !== '#business-kyc') return
+        const timeoutAt = Date.now() + 5000
+        const interval = window.setInterval(() => {
+            const section = document.getElementById('business-kyc')
+            if (section) {
+                section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                window.clearInterval(interval)
+            } else if (Date.now() >= timeoutAt) {
+                window.clearInterval(interval)
+            }
+        }, 100)
+        return () => window.clearInterval(interval)
+    }, [tab])
     if (isStaff === null) return <div className="h-32 animate-pulse rounded-md bg-muted/50" aria-label="Loading settings access" />
     if (isStaff) return <StaffStoreSettings />
     return (
