@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
 
 const noCacheHeaders = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -22,6 +22,7 @@ function createLogoutResponse(message: string) {
 
   response.cookies.delete("accessToken");
   response.cookies.delete("store_name");
+  response.cookies.delete("user_role");
 
   return response;
 }
