@@ -147,7 +147,7 @@ export default function BusinessInformation() {
     <CardContent className="space-y-5 p-5 sm:p-6">
       <div className="space-y-1"><h2 className="text-sm font-medium">Verify KYC</h2><p className="text-xs text-muted-foreground">Enter your business registration and identity details for verification.</p></div>
       {loading ? <div className="h-28 animate-pulse rounded-md bg-muted/50" aria-label="Loading business verification" /> : country !== "NG" ?
-        <p className="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">KYC verification is not currently available for this store's country ({country || "not set"}).</p> : <>
+        <p className="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">KYC verification is not currently available for this store&apos;s country ({country || "not set"}).</p> : <>
           <div className="grid gap-5 md:grid-cols-2">
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">CAC business registration</h3><span className={`text-xs ${statusClass(currentCacVerified)}`}>{statusLabel(currentCacVerified)}</span></div>
