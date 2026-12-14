@@ -1,7 +1,7 @@
 // app/api/payments/banks/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
 
 export async function GET(request: NextRequest) {
   try {
