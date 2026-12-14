@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +13,7 @@ import StoreIcon from "@/components/svgIcons/StoreIcon";
 import Imag from "@/components/svgIcons/Image2";
 import AddStoreModal from "./AddStoreModal";
 import DeleteStoreModal from "./DeleteStoreModal";
-import { useRouter } from "next/navigation";
+import BusinessInformation from "./BusinessInformation";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -39,19 +39,10 @@ interface GeocodeResult {
 function AccountInformation() {
   const [storeId, setStoreId] = useState("");
   const [isEditingProfile, setIsEditingProfile] = useState(false);
-  const [isEditingBusiness, setIsEditingBusiness] = useState(false);
   const [showDeleteSection, setShowDeleteSection] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
-  const [cacFile, setCacFile] = useState<File | null>(null);
-  const [cacFilePreview, setCacFilePreview] = useState<string | null>(null);
-  const [isUploadingCac, setIsUploadingCac] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadTime, setUploadTime] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
-  const uploadTimer = React.useRef<NodeJS.Timeout | null>(null);
-  const uploadProgressTimer = React.useRef<NodeJS.Timeout | null>(null);
-  const router = useRouter();
 
   // Updated form data structure for API integration
   const [formData, setFormData] = useState({
@@ -72,10 +63,6 @@ function AccountInformation() {
     phone: "",
     country: "NG",
 
-    // Business Info
-    cacNumber: "",
-    taxId: "",
-    documentType: "cac", // Default to 'cac' as per API docs
   });
 
   const [stores, setStores] = useState<Store[]>([]);
@@ -85,13 +72,6 @@ function AccountInformation() {
   const [isEditStoreMode, setIsEditStoreMode] = useState(false);
   const [isDeleteStoreModalOpen, setIsDeleteStoreModalOpen] = useState(false);
   const [storeToDelete, setStoreToDelete] = useState<Store | null>(null);
-
-  // Format file size function
-  const formatFileSize = (size: number) => {
-    return size < 1024 * 1024
-      ? `${(size / 1024).toFixed(2)} KB`
-      : `${(size / (1024 * 1024)).toFixed(2)} MB`;
-  };
 
   // Fetch store data from API for profile section
   useEffect(() => {
@@ -116,7 +96,6 @@ function AccountInformation() {
           const storeDetails = result.data.storeDetails;
           const metadata = storeDetails.metadata || {};
           setStoreId(storeDetails.id || "");
-
           console.log('🎯 Profile - Extracted store details:', {
             owner_name: metadata.owner_name,
             phone: metadata.phone,
@@ -139,10 +118,6 @@ function AccountInformation() {
             state: metadata.state || "",
             post_code: metadata.post_code || "",
             country: metadata.country || "NG",
-            // You can also populate business info if available
-            cacNumber: storeDetails.cac || "",
-            taxId: storeDetails.tin || "",
-            documentType: storeDetails.doctype || "cac" // Default to 'cac'
           }));
 
           console.log('✅ Profile data loaded successfully');
@@ -158,18 +133,6 @@ function AccountInformation() {
     };
 
     fetchStoreData();
-  }, []);
-
-  // Cleanup timers on unmount
-  useEffect(() => {
-    return () => {
-      if (uploadTimer.current) {
-        clearInterval(uploadTimer.current);
-      }
-      if (uploadProgressTimer.current) {
-        clearInterval(uploadProgressTimer.current);
-      }
-    };
   }, []);
 
   // Geocoding function - EXACTLY as provided by backend dev
@@ -267,74 +230,6 @@ function AccountInformation() {
     }
   };
 
-  const handleEditBusiness = () => {
-    setIsEditingBusiness(true);
-  };
-
-  const handleCancelBusiness = () => {
-    setIsEditingBusiness(false);
-    // Reset file state when canceling
-    setCacFile(null);
-    setCacFilePreview(null);
-    setUploadProgress(0);
-    setUploadTime(0);
-    if (uploadTimer.current) clearInterval(uploadTimer.current);
-    if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-  };
-
-  const handleSaveBusiness = async () => {
-    if (!formData.cacNumber.trim()) {
-      toast.error('Please enter a CAC registration number');
-      return;
-    }
-
-    if (!storeId) {
-      toast.error('Store ID not found. Please refresh and try again');
-      return;
-    }
-  
-    setIsLoading(true);
-    const saveToast = toast.loading('Updating business information...');
-  
-    try {
-      const businessFormData = new FormData();
-      businessFormData.append('cac', formData.cacNumber.trim());
-      businessFormData.append('doc_type', 'cac');
-  
-      const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}/validate-cac`, {
-        method: 'POST',
-        body: businessFormData,
-      });
-  
-      const result = await response.json();
-  
-      if (!response.ok) {
-        throw new Error(
-          result.message || result.error || 'Failed to update business information'
-        );
-      }
-  
-      toast.dismiss(saveToast);
-      toast.success(result.message || 'CAC registration number updated successfully!');
-      setIsEditingBusiness(false);
-  
-      // Clear file state when successfully saved
-      setCacFile(null);
-      setCacFilePreview(null);
-      setUploadProgress(0);
-      setUploadTime(0);
-      if (uploadTimer.current) clearInterval(uploadTimer.current);
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-  
-    } catch (error) {
-      console.error('❌ Error updating business info:', error);
-      toast.dismiss(saveToast);
-      toast.error(error instanceof Error ? error.message : 'Failed to update business information');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
@@ -370,153 +265,6 @@ function AccountInformation() {
     }
   };
 
-
-  const handleCacFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-
-    if (!file) return;
-
-    // Validate file type
-    const validTypes = ['image/jpeg', 'image/png', 'application/pdf'];
-    if (!validTypes.includes(file.type)) {
-      toast.error('Invalid file type. Please upload JPEG, PNG, or PDF');
-      return;
-    }
-
-    // Validate file size (10MB max)
-    const maxSize = 10 * 1024 * 1024; // 10MB in bytes
-    if (file.size > maxSize) {
-      toast.error('File size exceeds 10MB limit');
-      return;
-    }
-
-    setCacFile(file);
-
-    // Create preview for images
-    if (file.type.startsWith('image/')) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setCacFilePreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setCacFilePreview(null); // PDF files won't have preview
-    }
-
-    // Reset upload progress and start timer
-    setUploadProgress(0);
-    setUploadTime(0);
-
-    toast.success('File selected successfully. Click "Upload" to upload the document.');
-  };
-
-  const handleUploadCac = async () => {
-    if (!cacFile) {
-      toast.error('Please select a file to upload');
-      return;
-    }
-
-    if (!storeId) {
-      toast.error('Store ID not found. Please refresh and try again');
-      return;
-    }
-  
-    if (!formData.cacNumber || !formData.documentType) {
-      toast.error('Please fill in CAC Number and Document Type before uploading');
-      return;
-    }
-  
-    setIsUploadingCac(true);
-    setUploadProgress(0);
-    setUploadTime(0);
-    const uploadToast = toast.loading('Uploading CAC document...');
-  
-    // Start upload time timer
-    if (uploadTimer.current) clearInterval(uploadTimer.current);
-    uploadTimer.current = setInterval(() => {
-      setUploadTime((prev) => prev + 1);
-    }, 1000);
-  
-    try {
-      const uploadFormData = new FormData();
-      
-      uploadFormData.append('cert_media', cacFile);
-      uploadFormData.append('cac', formData.cacNumber.trim());
-      uploadFormData.append('doc_type', formData.documentType.trim());
-  
-      console.log('📤 Sending to Next.js API:');
-      console.log('- Field "cert_media":', cacFile.name);
-      console.log('- Field "cac":', formData.cacNumber);
-      console.log('- Field "doc_type":', formData.documentType);
-  
-      // Start progress simulation
-      let progress = 0;
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-      uploadProgressTimer.current = setInterval(() => {
-        progress += 10;
-        setUploadProgress(progress);
-        if (progress >= 90) {
-          clearInterval(uploadProgressTimer.current!);
-        }
-      }, 200);
-  
-      const response = await fetch(`/api/stores/${encodeURIComponent(storeId)}/validate-cac`, {
-        method: 'POST',
-        body: uploadFormData,
-      });
-  
-      // Clear progress timer and set to 100%
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-      setUploadProgress(100);
-  
-      const result = await response.json();
-  
-      if (!response.ok) {
-        throw new Error(result.message || 'Failed to upload CAC document');
-      }
-  
-      console.log('✅ CAC upload successful:', result);
-  
-      if (uploadTimer.current) clearInterval(uploadTimer.current);
-      toast.dismiss(uploadToast);
-      toast.success('CAC document uploaded successfully!');
-  
-      // Clear file state after successful upload
-      setCacFile(null);
-      setCacFilePreview(null);
-      setUploadProgress(0);
-      setUploadTime(0);
-      
-      // Reset the file input
-      const fileInput = document.getElementById('cac-upload') as HTMLInputElement;
-      if (fileInput) fileInput.value = '';
-  
-    } catch (error) {
-      console.error('❌ Error uploading CAC:', error);
-      if (uploadTimer.current) clearInterval(uploadTimer.current);
-      if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-      toast.dismiss(uploadToast);
-      toast.error(error instanceof Error ? error.message : 'Failed to upload CAC document');
-    } finally {
-      setIsUploadingCac(false);
-    }
-  };
-
-  const handleRemoveLogo = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setCacFile(null);
-    setCacFilePreview(null);
-    setUploadProgress(0);
-    setUploadTime(0);
-    setIsUploadingCac(false);
-
-    if (uploadTimer.current) clearInterval(uploadTimer.current);
-    if (uploadProgressTimer.current) clearInterval(uploadProgressTimer.current);
-
-    // Reset the file input
-    const fileInput = document.getElementById('cac-upload') as HTMLInputElement;
-    if (fileInput) fileInput.value = '';
-  };
 
   // Skeleton Loading State for Profile Section
   if (isFetching) {
@@ -763,87 +511,7 @@ function AccountInformation() {
         </CardContent>
       </Card>
 
-      <Card className="shadow-none border-[#F5F5F5] dark:border-[#1F1F1F]">
-        <CardContent>
-          {/* Business Information */}
-          <div className="space-y-4 pt-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-medium">Business Information</h3>
-              {!isEditingBusiness ? (
-                <Button
-                  onClick={handleEditBusiness}
-                  variant="outline"
-                  size="sm"
-                >
-                  <span className="hidden sm:inline mr-2">Edit</span>
-                  <EditIcon />
-                </Button>
-              ) : (
-                <div className="flex gap-2">
-                  <Button onClick={handleCancelBusiness} variant="outline" size="sm">
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={handleSaveBusiness}
-                    variant="default"
-                    size="sm"
-                    disabled={isLoading || isUploadingCac}
-                  >
-                    <SaveIcon />
-                    <span className="hidden sm:inline ml-2">
-                      {isLoading ? "Saving..." : "Save Changes"}
-                    </span>
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* CAC Number */}
-              <div className="space-y-2">
-                <Label htmlFor="cacNumber" className="text-xs">
-                  CAC Number *
-                </Label>
-                <Input
-                  id="cacNumber"
-                  value={formData.cacNumber}
-                  onChange={(e) => handleInputChange("cacNumber", e.target.value)}
-                  disabled={!isEditingBusiness}
-                  className="dark:bg-background"
-                  placeholder="Enter CAC number"
-                />
-              </div>
-
-              {/* Tax ID */}
-              <div className="space-y-2">
-                <Label htmlFor="taxId" className="text-xs">
-                  National Identification Number (NIN)
-                </Label>
-                <Input
-                  id="taxId"
-                  value={formData.taxId}
-                  onChange={(e) => handleInputChange("taxId", e.target.value)}
-                  disabled={true} 
-                  className="dark:bg-background opacity-50 cursor-not-allowed"
-                  placeholder="Coming soon"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="documentType" className="text-xs">
-                  Document Type *
-                </Label>
-                <Input
-                  id="documentType"
-                  value="cac"
-                  disabled
-                  className="w-full cursor-not-allowed bg-muted/40 dark:bg-background"
-                />
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <BusinessInformation />
 
       {/* Modals */}
       <AddStoreModal
