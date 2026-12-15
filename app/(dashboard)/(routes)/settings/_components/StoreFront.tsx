@@ -617,9 +617,10 @@ function StorefrontComponent() {
     const storeId = getCookie("store_id");
     if (storeId) {
       const decodedStoreId = decodeURIComponent(storeId);
-      const webchatBase =
-        process.env.NEXT_PUBLIC_WEBCHAT_BASE_URL || "https://webchat.swiftree.app";
-      setWebchatUrl(`${webchatBase}/?vendor=${decodedStoreId}`);
+      const webchatBase = (
+        process.env.NEXT_PUBLIC_WEBCHAT_BASE_URL || "https://webchat.swiftree.app"
+      ).replace(/\/+$/, "");
+      setWebchatUrl(`${webchatBase}/?storeId=${encodeURIComponent(decodedStoreId)}`);
     }
   }, []);
 
