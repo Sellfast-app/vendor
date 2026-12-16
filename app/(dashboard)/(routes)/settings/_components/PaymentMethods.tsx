@@ -37,6 +37,19 @@ export default function PaymentMethods() {
     setLoading(true);
     setError("");
     try {
+      const upgradeResponse = await fetch("/api/v2/onboarding/existing-store", { cache: "no-store" });
+      const upgradeResult = await upgradeResponse.json();
+      if (upgradeResponse.ok && upgradeResult.status === "success" && upgradeResult.data?.needs_v2_setup) {
+        const activationResponse = await fetch("/api/v2/onboarding/existing-store", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        const activationResult = await activationResponse.json();
+        if (!activationResponse.ok || activationResult.status !== "success") {
+          throw new Error(activationResult.message || "Could not apply the default V2 billing plan");
+        }
+      }
       const [methodsResponse, accountResponse] = await Promise.all([
         fetch("/api/v2/payment-methods", { cache: "no-store" }),
         fetch("/api/v2/payment-methods/seerbit/sub-account", { cache: "no-store" }),
