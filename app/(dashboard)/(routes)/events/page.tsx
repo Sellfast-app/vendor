@@ -191,9 +191,6 @@ function EventsPageContent() {
               <CheckCircle2 className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-semibold">Event setup flow</h2>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Follow the Tix-style creation path before publishing tickets.
-            </p>
           </CardHeader>
           <CardContent className="grid gap-3 p-5 md:grid-cols-3">
             {[
