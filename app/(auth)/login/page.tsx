@@ -8,6 +8,7 @@ import { Eye, EyeOff } from "lucide-react";
 import {  useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import Logo from "@/components/svgIcons/Logo";
+import { CONFETTI_SEEN_KEY } from "@/components/new-year-confetti";
 
 interface LoginResponse {
   status: string;
@@ -88,6 +89,7 @@ export default function LoginPage() {
         if (data.data.store_name) {
           localStorage.setItem("store_name", data.data.store_name);
         }
+        sessionStorage.removeItem(CONFETTI_SEEN_KEY);
         toast.success("Login successful! Redirecting...");
         
         // FIXED: Use window.location for PWA compatibility
